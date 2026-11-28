@@ -135,12 +135,12 @@ public class MainActivity extends Activity {
                 if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                     connectUsb();
                 } else {
-                    setStatus("USB access was denied - tap CONNECT and allow it", RED);
+                    setStatus("USB-Zugriff verweigert - auf VERBINDEN tippen und erlauben", RED);
                 }
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 if (elm != null && !isDemo) {
                     disconnect();
-                    setStatus("USB adapter was unplugged", RED);
+                    setStatus("USB-Adapter wurde abgesteckt", RED);
                 }
             }
         }
@@ -152,8 +152,8 @@ public class MainActivity extends Activity {
         if (connecting || elm != null) return;
         List<UsbSerialDriver> drivers = UsbSerialProber.getDefaultProber().findAllDrivers(usbManager);
         if (drivers.isEmpty()) {
-            setStatus("No USB OBD adapter found - is the cable plugged into the radio?", RED);
-            log("No supported USB serial chip found. Connected USB devices:");
+            setStatus("Kein USB-OBD-Adapter gefunden - Kabel am Radio eingesteckt?", RED);
+            log("Kein unterstützter USB-Seriell-Chip gefunden. Angeschlossene USB-Geräte:");
             for (UsbDevice d : usbManager.getDeviceList().values()) {
                 log(String.format(Locale.US, "  VID %04X PID %04X  %s", d.getVendorId(), d.getProductId(), d.getDeviceName()));
             }
@@ -166,36 +166,36 @@ public class MainActivity extends Activity {
             i.setPackage(getPackageName());
             int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
             usbManager.requestPermission(device, PendingIntent.getBroadcast(this, 0, i, flags));
-            setStatus("Please allow USB access in the popup", AMBER);
+            setStatus("Bitte USB-Zugriff im Fenster erlauben", AMBER);
             return;
         }
         connecting = true;
-        setStatus("Opening USB adapter...", AMBER);
+        setStatus("USB-Adapter wird geöffnet...", AMBER);
         log(String.format(Locale.US, "USB adapter: %s (VID %04X PID %04X)",
                 driver.getClass().getSimpleName(), device.getVendorId(), device.getProductId()));
         io.submit(() -> {
             UsbTransport transport = null;
             try {
                 UsbDeviceConnection conn = usbManager.openDevice(device);
-                if (conn == null) throw new IOException("Cannot open USB device");
+                if (conn == null) throw new IOException("USB-Gerät lässt sich nicht öffnen");
                 transport = new UsbTransport(driver.getPorts().get(0), conn);
                 Elm327 e = new Elm327(transport, this::logBg);
                 boolean found = false;
                 for (int baud : BAUDS) {
                     transport.setBaud(baud);
-                    logBg("Trying " + baud + " baud...");
+                    logBg("Versuche " + baud + " Baud...");
                     if (e.probe()) {
-                        logBg("ELM327 answered at " + baud + " baud: " + e.getVersion());
+                        logBg("ELM327 antwortet bei " + baud + " Baud: " + e.getVersion());
                         found = true;
                         break;
                     }
                 }
-                if (!found) throw new IOException("Adapter does not answer (tried all baud rates)");
+                if (!found) throw new IOException("Adapter antwortet nicht (alle Baudraten versucht)");
                 finishConnect(e, false);
             } catch (Exception ex) {
                 if (transport != null) transport.close();
-                logBg("ERROR: " + ex.getMessage());
-                runOnUiThread(() -> setStatus("Connection failed: " + ex.getMessage(), RED));
+                logBg("FEHLER: " + ex.getMessage());
+                runOnUiThread(() -> setStatus("Verbindung fehlgeschlagen: " + ex.getMessage(), RED));
             } finally {
                 connecting = false;
             }
@@ -206,14 +206,14 @@ public class MainActivity extends Activity {
         if (connecting) return;
         disconnect();
         connecting = true;
-        setStatus("Starting demo...", AMBER);
+        setStatus("Demo wird gestartet...", AMBER);
         io.submit(() -> {
             try {
                 Elm327 e = new Elm327(new SimulatedElm(), this::logBg);
                 e.probe();
                 finishConnect(e, true);
             } catch (Exception ex) {
-                logBg("ERROR: " + ex.getMessage());
+                logBg("FEHLER: " + ex.getMessage());
             } finally {
                 connecting = false;
             }
@@ -222,19 +222,25 @@ public class MainActivity extends Activity {
 
     /** Runs on the IO thread. */
     private void finishConnect(Elm327 e, boolean demo) throws IOException {
-        runOnUiThread(() -> setStatus("Adapter found - connecting to engine ECU...", AMBER));
+        runOnUiThread(() -> setStatus("Adapter gefunden - verbinde mit Motorsteuergerät...", AMBER));
         e.init();
         Set<Integer> supported = e.supportedPids();
-        logBg("Supported live values: " + supported);
+        logBg("Vom Steuergerät gemeldete PIDs: " + supported);
         final List<Pid> pids = new ArrayList<>();
+        // 1. bekannte Werte in sinnvoller Reihenfolge
         for (Pid p : Pid.ALL) if (supported.contains(p.id)) pids.add(p);
+        // 2. alle weiteren gemeldeten PIDs, die die App nicht kennt, als Rohdaten
+        for (int id : supported) {
+            if (Pid.byId(id) == null && !Pid.isStatusPid(id)) pids.add(Pid.unknown(id));
+        }
+        logBg("Angezeigte Messwerte: " + pids.size());
         runOnUiThread(() -> {
             elm = e;
             isDemo = demo;
             activePids = pids;
             buildTiles();
-            setStatus((demo ? "DEMO MODE - " : "Connected - ") + e.getProtocol(), demo ? AMBER : GREEN);
-            connectBtn.setText("DISCONNECT");
+            setStatus((demo ? "DEMO-MODUS - " : "Verbunden - ") + e.getProtocol(), demo ? AMBER : GREEN);
+            connectBtn.setText("TRENNEN");
             if (currentTab == 0 && visible) startPolling();
             if (currentTab == 1) readCodes();
         });
@@ -254,14 +260,14 @@ public class MainActivity extends Activity {
         runOnUiThread(() -> {
             if (elm == null) return;
             disconnect();
-            setStatus("Connection lost: " + ex.getMessage(), RED);
+            setStatus("Verbindung verloren: " + ex.getMessage(), RED);
         });
     }
 
     private void showNotConnected() {
         if (statusText == null) return;
-        setStatus("Not connected - ignition ON, switch on HS, then tap CONNECT", MUTED);
-        connectBtn.setText("CONNECT");
+        setStatus("Nicht verbunden - Zündung AN, Schalter auf HS, dann VERBINDEN tippen", MUTED);
+        connectBtn.setText("VERBINDEN");
     }
 
     // ------------------------------------------------------------------ live data
@@ -274,17 +280,25 @@ public class MainActivity extends Activity {
         io.submit(() -> {
             e.logEnabled = false;
             try {
+                int round = 0;
                 while (gen == pollGen.get() && elm == e) {
-                    double v = e.readBatteryVoltage();
-                    postValue(KEY_BATTERY, v, null);
+                    // wichtige Werte jede Runde, alle anderen jede 4. Runde
+                    boolean all = round % 4 == 0;
+                    if (all) postValue(KEY_BATTERY, e.readBatteryVoltage(), null);
                     for (Pid p : pids) {
                         if (gen != pollGen.get()) break;
-                        postValue(p.id, e.readPid(p), p);
+                        if (!p.fast && !all) continue;
+                        if (p.raw) {
+                            postText(p.id, e.readRaw(p.id));
+                        } else {
+                            postValue(p.id, e.readPid(p), p);
+                        }
                     }
+                    round++;
                 }
             } catch (IOException ex) {
                 e.logEnabled = true;
-                logBg("ERROR while reading live data: " + ex.getMessage());
+                logBg("FEHLER beim Lesen der Live-Daten: " + ex.getMessage());
                 connectionLost(ex);
             } finally {
                 e.logEnabled = true;
@@ -304,7 +318,7 @@ public class MainActivity extends Activity {
                 t.setText("--");
                 return;
             }
-            t.setText(p == null ? String.format(Locale.US, "%.1f", v) : p.format(v));
+            t.setText(p == null ? String.format(Locale.GERMANY, "%.1f", v) : p.format(v));
             int color = TEXT;
             if (key == 0x05) color = v < 70 ? COLD : (v > 105 ? RED : TEXT);
             if (key == KEY_BATTERY) color = v < 11.8 ? RED : (v > 15.0 ? AMBER : TEXT);
@@ -312,11 +326,18 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void postText(final int key, final String text) {
+        runOnUiThread(() -> {
+            TextView t = valueViews.get(key);
+            if (t != null) t.setText(text == null ? "--" : text);
+        });
+    }
+
     private void buildTiles() {
         tileContainer.removeAllViews();
         valueViews.clear();
         List<Object[]> items = new ArrayList<>();
-        items.add(new Object[] {KEY_BATTERY, "Battery (adapter)", "V"});
+        items.add(new Object[] {KEY_BATTERY, "Batterie (am Adapter)", "V"});
         for (Pid p : activePids) items.add(new Object[] {p.id, p.name, p.unit});
 
         int widthDp = getResources().getConfiguration().screenWidthDp;
@@ -341,7 +362,7 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams tileParams() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(118), 1f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(130), 1f);
         lp.setMargins(dp(6), dp(6), dp(6), dp(6));
         return lp;
     }
@@ -352,11 +373,13 @@ public class MainActivity extends Activity {
         tile.setPadding(dp(14), dp(10), dp(14), dp(10));
         tile.setBackground(rounded(CARD, 14));
 
-        tile.addView(text(label.toUpperCase(Locale.US), 13, MUTED, true));
+        TextView lbl = text(label.toUpperCase(Locale.GERMANY), 13, MUTED, true);
+        lbl.setMaxLines(2);
+        tile.addView(lbl);
         LinearLayout valueRow = new LinearLayout(this);
         valueRow.setOrientation(LinearLayout.HORIZONTAL);
         valueRow.setGravity(Gravity.BOTTOM);
-        TextView value = text("--", 40, TEXT, true);
+        TextView value = text("--", "hex".equals(unit) ? 20 : 38, TEXT, true);
         valueRow.addView(value);
         TextView u = text(" " + unit, 16, MUTED, false);
         u.setPadding(0, 0, 0, dp(8));
@@ -372,11 +395,11 @@ public class MainActivity extends Activity {
         final Elm327 e = elm;
         codeList.removeAllViews();
         if (e == null) {
-            codeList.addView(info("Not connected. Tap CONNECT first (or DEMO to try the app)."));
+            codeList.addView(info("Nicht verbunden. Zuerst VERBINDEN tippen (oder DEMO zum Ausprobieren)."));
             return;
         }
         stopPolling();
-        codeList.addView(info("Reading fault codes from the engine ECU..."));
+        codeList.addView(info("Fehlercodes werden aus dem Motorsteuergerät gelesen..."));
         io.submit(() -> {
             try {
                 final int[] mil = e.readMilStatus();
@@ -384,7 +407,7 @@ public class MainActivity extends Activity {
                 final List<String> pending = e.readPendingCodes();
                 runOnUiThread(() -> showCodes(mil, stored, pending));
             } catch (IOException ex) {
-                logBg("ERROR reading codes: " + ex.getMessage());
+                logBg("FEHLER beim Lesen der Codes: " + ex.getMessage());
                 connectionLost(ex);
             }
         });
@@ -393,20 +416,20 @@ public class MainActivity extends Activity {
     private void showCodes(int[] mil, List<String> stored, List<String> pending) {
         codeList.removeAllViews();
         if (mil != null) {
-            TextView m = text(mil[0] == 1 ? "Engine warning light: ON" : "Engine warning light: OFF",
+            TextView m = text(mil[0] == 1 ? "Motorkontrollleuchte: AN" : "Motorkontrollleuchte: AUS",
                     18, mil[0] == 1 ? AMBER : GREEN, true);
             m.setPadding(dp(4), dp(4), dp(4), dp(10));
             codeList.addView(m);
         }
         if (stored.isEmpty() && pending.isEmpty()) {
-            TextView ok = text("No fault codes stored in the engine ECU.", 20, GREEN, true);
+            TextView ok = text("Keine Fehlercodes im Motorsteuergerät gespeichert.", 20, GREEN, true);
             ok.setPadding(dp(4), dp(8), dp(4), dp(8));
             codeList.addView(ok);
         }
-        for (String c : stored) codeList.addView(codeCard(c, "STORED", RED));
-        for (String c : pending) codeList.addView(codeCard(c, "PENDING", AMBER));
-        codeList.addView(info("Pending = fault seen once, not confirmed yet. "
-                + "This app reads the engine ECU (OBD-II). ABS, airbag and body modules need FORScan."));
+        for (String c : stored) codeList.addView(codeCard(c, "GESPEICHERT", RED));
+        for (String c : pending) codeList.addView(codeCard(c, "ANSTEHEND", AMBER));
+        codeList.addView(info("Anstehend = Fehler einmal erkannt, noch nicht bestätigt. "
+                + "Die App liest das Motorsteuergerät (OBD-II). ABS, Airbag und Komfortmodule nur mit FORScan."));
     }
 
     private View codeCard(String code, String type, int color) {
@@ -436,13 +459,13 @@ public class MainActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("Clear engine fault codes?")
-                .setMessage("• Engine OFF, ignition ON.\n"
-                        + "• Write the codes down first.\n"
-                        + "• Clearing does not repair anything - if the fault is still there, the code comes back.\n"
-                        + "• Readiness monitors are reset too, so do not clear right before the emissions test (AU).")
-                .setPositiveButton("CLEAR", (d, w) -> clearCodes())
-                .setNegativeButton("Cancel", null)
+                .setTitle("Fehlercodes im Motorsteuergerät löschen?")
+                .setMessage("• Motor AUS, Zündung AN.\n"
+                        + "• Codes vorher notieren.\n"
+                        + "• Löschen repariert nichts - besteht der Fehler weiter, kommt der Code wieder.\n"
+                        + "• Die Bereitschaftstests werden zurückgesetzt - nicht kurz vor der AU löschen.")
+                .setPositiveButton("LÖSCHEN", (d, w) -> clearCodes())
+                .setNegativeButton("Abbrechen", null)
                 .show();
     }
 
@@ -451,13 +474,13 @@ public class MainActivity extends Activity {
         if (e == null) return;
         stopPolling();
         codeList.removeAllViews();
-        codeList.addView(info("Clearing fault codes..."));
+        codeList.addView(info("Fehlercodes werden gelöscht..."));
         io.submit(() -> {
             try {
                 boolean ok = e.clearCodes();
-                logBg(ok ? "Fault codes cleared." : "ECU did not confirm clearing.");
+                logBg(ok ? "Fehlercodes gelöscht." : "Steuergerät hat das Löschen nicht bestätigt.");
                 runOnUiThread(() -> {
-                    setStatus(ok ? "Fault codes cleared" : "ECU did not confirm clearing (engine off, ignition on?)",
+                    setStatus(ok ? "Fehlercodes gelöscht" : "Löschen nicht bestätigt (Motor aus, Zündung an?)",
                             ok ? GREEN : AMBER);
                     readCodes();
                 });
@@ -492,7 +515,7 @@ public class MainActivity extends Activity {
         demoBtn = button("DEMO", CARD2);
         demoBtn.setOnClickListener(v -> connectDemo());
         top.addView(demoBtn, btnParams());
-        connectBtn = button("CONNECT", ACCENT);
+        connectBtn = button("VERBINDEN", ACCENT);
         connectBtn.setOnClickListener(v -> {
             if (elm != null) disconnect(); else connectUsb();
         });
@@ -502,7 +525,7 @@ public class MainActivity extends Activity {
         // tabs
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        String[] names = {"LIVE DATA", "FAULT CODES", "LOG"};
+        String[] names = {"LIVE-DATEN", "FEHLERCODES", "PROTOKOLL"};
         tabs = new Button[names.length];
         for (int i = 0; i < names.length; i++) {
             final int idx = i;
@@ -521,7 +544,7 @@ public class MainActivity extends Activity {
         ScrollView liveScroll = new ScrollView(this);
         tileContainer = new LinearLayout(this);
         tileContainer.setOrientation(LinearLayout.VERTICAL);
-        tileContainer.addView(info("Connect to see live data. Tap DEMO to test the app without a car."));
+        tileContainer.addView(info("Verbinden, um Live-Daten zu sehen. DEMO zeigt die App ohne Auto."));
         liveScroll.addView(tileContainer);
 
         // page 1: fault codes
@@ -529,9 +552,9 @@ public class MainActivity extends Activity {
         faultPage.setOrientation(LinearLayout.VERTICAL);
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        Button read = button("READ FAULT CODES", ACCENT);
+        Button read = button("FEHLER LESEN", ACCENT);
         read.setOnClickListener(v -> readCodes());
-        Button clear = button("CLEAR FAULT CODES", RED);
+        Button clear = button("FEHLER LÖSCHEN", RED);
         clear.setOnClickListener(v -> confirmClear());
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, dp(60), 1f);
         alp.setMargins(dp(6), dp(6), dp(6), dp(6));
@@ -597,7 +620,7 @@ public class MainActivity extends Activity {
     private void refreshLog() {
         StringBuilder sb = new StringBuilder();
         for (String l : logLines) sb.append(l).append('\n');
-        logView.setText(sb.length() == 0 ? "No log entries yet." : sb.toString());
+        logView.setText(sb.length() == 0 ? "Noch keine Einträge." : sb.toString());
     }
 
     // ------------------------------------------------------------------ helpers

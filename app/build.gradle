@@ -10,13 +10,27 @@ android {
         applicationId 'de.mondeo.obd'
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
+    }
+
+    // Fester Schlüssel, damit Updates über die installierte App installiert werden können
+    signingConfigs {
+        fixed {
+            storeFile file('mondeo-obd.keystore')
+            storePassword 'mondeoobd'
+            keyAlias 'mondeoobd'
+            keyPassword 'mondeoobd'
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.fixed
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.fixed
         }
     }
 

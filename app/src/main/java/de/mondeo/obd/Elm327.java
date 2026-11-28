@@ -67,7 +67,7 @@ public class Elm327 {
             res = res.substring(cmd.length()).trim();
         }
         if (logger != null && logEnabled) logger.log("> " + cmd + "   < " + res.replace("\r", " | ").replace("\n", ""));
-        if (!prompt && res.isEmpty()) throw new IOException("No answer from adapter (" + cmd + ")");
+        if (!prompt && res.isEmpty()) throw new IOException("Keine Antwort vom Adapter (" + cmd + ")");
         return res;
     }
 
@@ -102,7 +102,7 @@ public class Elm327 {
             send("ATSP0", 1000); // automatic search as fallback
             r = send("0100", 12000);
             if (ObdDecoder.isError(r) || ObdDecoder.parsePid(r, 0x00, 4) == null) {
-                throw new IOException("Engine ECU does not answer. Ignition on? Switch on HS?");
+                throw new IOException("Motorsteuergerät antwortet nicht. Zündung an? Schalter auf HS?");
             }
         }
         String dpn = send("ATDPN", 1000).toUpperCase(Locale.US).replace("A", "").trim();
@@ -115,7 +115,7 @@ public class Elm327 {
     public Set<Integer> supportedPids() throws IOException {
         Set<Integer> all = new TreeSet<>();
         int base = 0x00;
-        while (base <= 0x80) {
+        while (base <= 0xE0) {
             String r = send(String.format("01%02X", base), 3000);
             Set<Integer> s = ObdDecoder.parseSupported(r, base);
             if (s.isEmpty()) break;
@@ -131,6 +131,24 @@ public class Elm327 {
         String r = send(pid.command(), 1500);
         int[] d = ObdDecoder.parsePid(r, pid.id, pid.bytes);
         return d == null ? Double.NaN : pid.calc(d);
+    }
+
+    /** Liest einen unbekannten PID und gibt die Datenbytes als Hex-Text zurück (oder null). */
+    public String readRaw(int pid) throws IOException {
+        String r = send(String.format("01%02X", pid), 1500);
+        String head = String.format("41%02X", pid);
+        for (String m : ObdDecoder.messages(r)) {
+            if (m.startsWith(head) && m.length() > head.length()) {
+                StringBuilder sb = new StringBuilder();
+                String data = m.substring(head.length());
+                for (int i = 0; i + 1 < data.length(); i += 2) {
+                    if (sb.length() > 0) sb.append(' ');
+                    sb.append(data, i, i + 2);
+                }
+                return sb.toString();
+            }
+        }
+        return null;
     }
 
     public double readBatteryVoltage() throws IOException {

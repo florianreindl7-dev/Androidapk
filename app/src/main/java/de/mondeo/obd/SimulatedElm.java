@@ -13,9 +13,9 @@ public class SimulatedElm implements Elm327.Transport {
     private boolean echo = true;
     private boolean codesPresent = true;
 
-    // supported: 04 05 0B 0C 0D 0F 10 11 1F 20 | 23 2C 2F 31 33 40 | 42 46 49
-    private static final int[] SUPPORTED = {0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x1F, 0x20,
-            0x23, 0x2C, 0x2F, 0x31, 0x33, 0x40, 0x42, 0x46, 0x49};
+    // Demo-Auto: unterstützte PIDs (inkl. einem unbekannten 0x9D zum Testen der Rohdaten-Anzeige)
+    private static final int[] SUPPORTED = {0x01, 0x04, 0x05, 0x0B, 0x0C, 0x0D, 0x0F, 0x10, 0x11, 0x1C, 0x1F, 0x20,
+            0x23, 0x2C, 0x2F, 0x31, 0x33, 0x3C, 0x40, 0x42, 0x46, 0x49, 0x5C, 0x60, 0x7A, 0x80, 0x9D};
 
     @Override
     public synchronized void write(byte[] data) {
@@ -104,6 +104,11 @@ public class SimulatedElm implements Elm327.Transport {
             case 0x33: return b1(99);
             case 0x42: return b2(13900);
             case 0x46: return b1(4 + 40);
+            case 0x1C: return "06";
+            case 0x3C: return b2((150 + 450 * w + 40) * 10);
+            case 0x5C: return b1(85 + 40);
+            case 0x7A: return "07" + b2((0.5 + 9 * w) * 100);
+            case 0x9D: return "1234ABCD";
             case 0x49: return b1(255 * w);
             default: return null;
         }
